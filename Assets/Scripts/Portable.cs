@@ -39,7 +39,7 @@ public partial class AppleGame{
     void TwoFingers(Vector2 center,float separation){
         Manual();
         var v=island.view;
-        float h=Mathf.Clamp(v.height*pairSize/separation,1.25f,40f);
+        float h=ClampZoom(v.height*pairSize/separation);
         v.focus+=((pairMid.x-W*.5f)*v.Right-(pairMid.y-H*.5f)*v.Up)*(v.height/H);
         v.focus-=((center.x-W*.5f)*v.Right-(center.y-H*.5f)*v.Up)*(h/H);
         v.height=h;SetView(v);

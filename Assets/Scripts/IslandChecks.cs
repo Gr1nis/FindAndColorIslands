@@ -39,6 +39,7 @@ public partial class AppleGame{
         int group=options[0];
         yield return Tap(W/2-338,H/2-34,Page.Play);
         Check(slots[0]==group,"choice tap "+key);
+        MakeHintReadyForTest();
         yield return Tap(HintX,TrayY,Page.Play);
         Check(highlight>0 && indicated.group==group,"hint hit "+key);
         Debug.Log("LAYOUT "+key+" scale "+S+" checks "+checks);
@@ -49,7 +50,7 @@ public partial class AppleGame{
         Debug.Log("RESTART phase "+testPhase+" process "+System.Diagnostics.Process.GetCurrentProcess().Id+" player "+Screen.width+"x"+Screen.height);
         if(testPhase==1){
             journal.motion=false;journal.music=.23f;journal.help=false;
-            Enter(0);FillKind(1,2);FillKind(2,1);Hint();
+            Enter(0);FillKind(1,2);FillKind(2,1);MakeHintReadyForTest();Hint();
             Enter(1);FillKind(11,3);FillKind(15,1);FillKind(2,3);
             Check(screen==Page.Choose&&count==7,"before restart");
             yield return Snap("BeforeExit");

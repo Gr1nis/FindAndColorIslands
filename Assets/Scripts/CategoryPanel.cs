@@ -37,17 +37,24 @@ public partial class AppleGame{
             T(cx+30,y+10,tally[g]+"/"+needed[g],S<.9f?18:16,Cream,false,true);
             T(cx,y+36,Names[g],Names[g].Length>11?14:Names[g].Length>9?16:18,Ink,false,true);
             if(done)Icon(14,cx+42,y-30,24,Leaf);
-            else if(screen==Page.Play&&Hit(card))chosen=active?-1:i;
+            else if(screen==Page.Play&&Hit(card))SelectSlot(active?-1:i);
         }
     }
     void HintButton(){
         float hx=HintX,y=TrayY;
         Rect hint=Mid(hx,y,134,136);
-        if(Hot(hint)&&journal.motion)y-=3;
+        bool hot=Ready&&HintSeconds==0&&Hot(hint);
+        if(hot&&Hit(hint))Hint();
+        int seconds=HintSeconds;
+        if(seconds==0&&hot&&journal.motion)y-=3;
         Ornament(Mid(hx,y,162,152),322,208,162,152);
-        Icon(16,hx,y-10,52,Hot(hint)?Rust:Ink);
-        T(hx,y+24,"Подсказка",15,Ink,false,true);
-        if(Hit(hint))Hint();
+        if(seconds>0){
+            T(hx,y-10,"0:"+seconds.ToString("00"),28,Teal,false,true);
+            T(hx,y+24,"Подсказка",15,Muted,false,true);
+        }else{
+            Icon(16,hx,y-10,52,hot?Rust:Ink);
+            T(hx,y+24,"Подсказка",15,Ink,false,true);
+        }
     }
     void DrawChoice(){
         float x=W/2,y=H/2-34;

@@ -38,6 +38,9 @@ public partial class AppleGame:MonoBehaviour
     int[] slots=>progress.slots;
     List<int> options=new List<int>();
     float sceneTime,ending=-1,marked=-1,glowUntil,messageUntil,born;
+    const int HintDelay=30;
+    double hintRemaining,lastHintTick;
+    int HintSeconds=>(int)Math.Ceiling(hintRemaining);
     float[] painted=new float[101];
     float clock=>Time.unscaledTime;
     string message;
@@ -62,8 +65,10 @@ public partial class AppleGame:MonoBehaviour
         ConfigurePortable();
         if(!Open(journal.last))journal.last=0;
         books=new Clue[chapters.Length][];
-        for(int i=0;i<chapters.Length;i++)if(Open(i))
+        for(int i=0;i<chapters.Length;i++)if(Open(i)){
             books[i]=JsonUtility.FromJson<ClueBook>(Resources.Load<TextAsset>(chapters[i].resource).text).targets;
+            journal.pages[i].Validate(books[i]);
+        }
         if(!portable&&!QA&&Array.IndexOf(Environment.GetCommandLineArgs(),"-islandBench")<0&&!Application.isEditor && (Screen.fullScreen!=journal.fullscreen ||
             (!journal.fullscreen && Screen.height>Display.main.systemHeight-55)))SetFullscreen(journal.fullscreen);
         InitArt();InitSound();island.Init();
@@ -102,6 +107,7 @@ public partial class AppleGame:MonoBehaviour
         if(resetView && !Cover)FocusAll(true);
     }
     void Go(Page p){
+        if(p==Page.Play)lastHintTick=Time.unscaledTimeAsDouble;
         invalidate=true;sliding=0;screen=p;sceneTime=clock;held=false;drag=false;messageUntil=0;
         if(p==Page.Home || p==Page.Atlas){island.wave=40;island.sunset=0;island.dirty=true;flying=false;highlight=0;}
     }
@@ -117,9 +123,8 @@ public partial class AppleGame:MonoBehaviour
         Go(back);Save();
     }
     void NewRun(){
-        var b=progress;
-        b.ids.Clear();b.hints=0;b.plays++;
-        b.slots=new int[4];Enter(index);
+        progress.Restart();
+        Enter(index);
     }
     void Enter(int i){
         if(!Open(i))return;
@@ -132,6 +137,7 @@ public partial class AppleGame:MonoBehaviour
         if(slots==null||slots.Length!=4||slots[0]==0)progress.slots=i==0?new[]{1,2,4,5}:i>=2?new[]{1,3,5,9}:new[]{1,2,11,15};
         island.sunset=0;island.wave=count==total?40:-5;
         ending=-1;marked=-1;highlight=0;indicated=null;chosen=-1;unlocked=false;
+        hintRemaining=HintDelay;
         Go(count==total?Page.Gallery:Page.Play);
         Prepare();FocusAll(true);Save();
     }
@@ -153,7 +159,13 @@ public partial class AppleGame:MonoBehaviour
     }
     void ReplaceType(int group){
         if(screen!=Page.Choose||!options.Contains(group))return;
-        slots[vacant]=group;chosen=vacant;Go(Page.Play);Prepare();Save();
+        slots[vacant]=group;SelectSlot(vacant);Go(Page.Play);Prepare();Save();
+    }
+    void SelectSlot(int slot){
+        if(highlight!=0)Manual();
+        indicated=null;
+        chosen=slot;
+        invalidate=true;
     }
 
     View Wide()=>WideFor(index,screen==Page.Gallery);
@@ -180,9 +192,18 @@ public partial class AppleGame:MonoBehaviour
         v.focus-=v.Up*span*35/H;
         return v;
     }
+    void TickHint(){
+        if(!Ready || hintRemaining<=0)return;
+        double now=Time.unscaledTimeAsDouble;
+        int previous=HintSeconds;
+        hintRemaining=Math.Max(0,hintRemaining-(now-lastHintTick));
+        lastHintTick=now;
+        if(previous!=HintSeconds)invalidate=true;
+    }
     void Hint(){
-        if(!Ready)return;
+        if(!Ready || hintRemaining>0)return;
         invalidate=true;
+        indicated=null;
         if(chosen<0||ticked[chosen])chosen=Array.FindIndex(ticked,x=>!x);
         if(chosen<0)return;
         int g=slots[chosen];
@@ -195,6 +216,8 @@ public partial class AppleGame:MonoBehaviour
         if(indicated==null)return;
         Fly(HintView(indicated),.79f);highlight=indicated.id;
         glowUntil=clock+4.3f;
+        hintRemaining=HintDelay;
+        lastHintTick=Time.unscaledTimeAsDouble;
         progress.hints++;Save();Chime(1.33f);
     }
     void Say(string s){invalidate=true;message=s;messageUntil=clock+1.65f;}
@@ -226,10 +249,11 @@ public partial class AppleGame:MonoBehaviour
             case Page.Won:case Page.Gallery: Book();break;
         }
     }
+    float ClampZoom(float height)=>Mathf.Clamp(height,1.25f,Mathf.Max(40f,Wide().height));
     void Zoom(float steps,Vector2 pivot){
         Manual();
         var v=island.view;
-        float h=Mathf.Clamp(v.height*Mathf.Exp(-steps*.175f*journal.sensitivity),1.25f,40f);
+        float h=ClampZoom(v.height*Mathf.Exp(-steps*.175f*journal.sensitivity));
         v.focus+=((pivot.x-W*.5f)*v.Right-(pivot.y-H*.5f)*v.Up)*((v.height-h)/H);
         v.height=h;SetView(v);
     }
@@ -258,8 +282,8 @@ public partial class AppleGame:MonoBehaviour
         if((screen!=Page.Play&&screen!=Page.Gallery)||ending>=0)return;
         if(Input.GetKeyDown(KeyCode.Space)||Input.GetKeyDown(KeyCode.R))FocusAll();
         if(screen==Page.Play){
+            for(int i=0;i<4;i++)if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i))&&!ticked[i])SelectSlot(chosen==i?-1:i);
             if(Input.GetKeyDown(KeyCode.H))Hint();
-            for(int i=0;i<4;i++)if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i))&&!ticked[i])chosen=chosen==i?-1:i;
         }
         Vector2 p=mouse;
         bool free=!OverUI(p);
@@ -291,6 +315,7 @@ public partial class AppleGame:MonoBehaviour
         if(Screen.width<1||Screen.height<1)return;
         if(sw!=OutputWidth||sh!=OutputHeight)Resize();
         if(fetching!=null){CheckLoad();return;}
+        TickHint();
         mouse=Point(Input.mousePosition);
         pressed=!QA&&Input.GetMouseButtonDown(0);
         released=!QA&&Input.GetMouseButtonUp(0);
